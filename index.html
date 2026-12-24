@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0c0e"><title>Drop</title>
+<style>*{box-sizing:border-box;margin:0}body{min-height:100svh;background:#0b0c0e;color:#eef2f6;font:17px/1.5 -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:60px 28px 48px;text-align:center}
+h1{font-weight:300;font-size:30px;margin-bottom:12px}a,button{display:block;width:min(320px,100%);padding:16px;border-radius:28px;border:1px solid #55606c;background:#14171b;color:#fff;font:inherit;text-decoration:none}p{color:#c3ccd5;max-width:30ch}
+#bar{width:min(320px,100%);height:3px;background:#23282e;border-radius:2px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:#eef6ff;transition:width .4s}video,img{max-width:100%;max-height:56svh;border-radius:18px}[hidden]{display:none!important}</style></head><body>
+<h1>Drop</h1>
+<div id="web" style="display:contents"><a href="https://apps.apple.com/app/id1473805438">1. Get a-Shell (free)</a><a href="Drop.shortcut">2. Add Drop</a><p>Then share any video link and pick Drop.</p><button id="paste">Paste a link</button></div>
+<div id="phone" style="display:contents" hidden><img id="poster" alt="" hidden><video id="film" muted loop autoplay playsinline hidden></video><div id="bar"><i></i></div><p id="say" aria-live="polite">Getting ready</p></div>
+<script>
+const $=i=>document.getElementById(i),local=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+$('web').hidden=local;$('phone').hidden=!local;
+$('paste').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{t=prompt('Paste the link')||''}
+  const m=t.match(/https?:\/\/\S+/);if(m)location.href='shortcuts://run-shortcut?name=Drop&input=text&text='+encodeURIComponent(m[0]);else $('paste').textContent='No link found. Paste a link'};
+const words={tools:'Getting ready',catch:'',fit:'Making it fit for Photos',save:'',done:'In your Photos'};
+async function poll(){let s;try{s=await(await fetch('state')).json()}catch{return setTimeout(poll,600)}
+  document.querySelector('#bar i').style.width=s.p*100+'%';$('say').textContent=s.step==='fail'?s.why:words[s.step]||s.size||'Catching it';
+  if(s.poster&&!$('poster').src){$('poster').src='poster.jpg';$('poster').hidden=false}
+  if(s.step==='done'){const r=await fetch('video.mp4');if(+r.headers.get('content-length')<8e7){$('film').src=URL.createObjectURL(await r.blob());$('film').hidden=false;$('poster').hidden=true}return fetch('bye',{method:'POST'})}
+  if(s.step==='fail')return setTimeout(()=>fetch('bye',{method:'POST'}),1000);
+  setTimeout(poll,300)}
+if(local)poll();
+</script></body></html>
