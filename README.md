@@ -1,13 +1,78 @@
-# Drop
+<p align="center">
+  <a href="https://mohamed3042.github.io/drop/"><img src="art/hero.webp" width="100%" alt="A drop of light falls into a pool of black liquid metal. A film of a sunset over the sea rises out of the pool, dripping, plays above its own mirror image and sinks again."></a>
+</p>
 
-One public video link in, one video in the iPhone's Photos. Full quality, sound, no advertising, no account, no server.
+<h1 align="center">Drop</h1>
 
-- `index.html`: the page. X links are fetched right in it; every other link starts the Shortcut.
-- `Drop.shortcut`: for the share menu. It hands the link to the free app [a-Shell](https://apps.apple.com/app/id1473805438).
-- `drop.py`: runs in a-Shell on the phone itself. yt-dlp fetches the video, a-Shell's ffmpeg makes it fit for Photos, PhotoKit saves it. Meanwhile a-Shell shows `index.html`, fed over 127.0.0.1.
+<p align="center">
+  Drop a video link in. The video rises out of the pool, and lands in your iPhone's Photos.<br>
+  No account, no advertising.
+</p>
 
-Tests: `python3 -m unittest discover -s tests`
-Shortcut: `python3 make_shortcut.py`, then on a Mac `shortcuts sign --mode anyone --input Drop-unsigned.shortcut --output Drop.shortcut`
+<p align="center">
+  <a href="https://mohamed3042.github.io/drop/"><b>Try it</b></a>
+</p>
 
-Only for video that anybody can watch without signing in, and that you may save. No copy protection, sign-in or bot check is worked around.
-Other people's work in here: see `THIRD-PARTY.md`.
+<br>
+
+<p align="center">
+  <img src="art/fall.webp" width="100%" alt="Close-up: the white drop of light a moment before it touches the black pool. The surface rises to meet it and rings run outwards.">
+</p>
+
+<p align="center">
+  <img src="art/impact.webp" width="100%" alt="The instant of impact: a small crown of glowing metal stands where the drop went in, and its light spreads under the surface.">
+</p>
+
+<br>
+
+<p align="center">
+  <img src="art/triptych.webp" width="100%" alt="Three tall pictures on black. Left: city lights behind a wet window rise through liquid metal. Middle: the waiting drop above the pool, with the words in Arabic. Right: a paper moon hangs over the water, the last metal dripping from it.">
+</p>
+
+<br>
+
+<p align="center">
+  <img src="art/macro.webp" width="100%" alt="Macro, moving: liquid metal lets go of the lower edge of a film of milk turning in coffee, falls into the pool and draws rings, with the film mirrored below.">
+</p>
+
+<br>
+
+<p align="center">
+  <img src="art/slab.webp" width="100%" alt="A film of a flooded amber corridor stands above the black pool, four drips under it, its golden mirror image in the water.">
+</p>
+
+<br>
+
+<p align="center">
+  <img src="art/phone.webp" width="420" alt="The phone view, moving: northern lights rise out of the pool while the video is caught, metal runs off the picture, and the words In your Photos appear.">
+</p>
+
+<br>
+
+<h2 align="center">On your iPhone</h2>
+
+<p align="center">
+  Open <a href="https://mohamed3042.github.io/drop/">the page</a>, copy a link, press Paste. Links from X work right there.
+</p>
+
+<p align="center">
+  For the other sites, press <b>Set up</b> once: get the free app a-Shell, then <b>Add Drop</b>.<br>
+  After that, Drop is in the share menu too.
+</p>
+
+<br>
+
+<p align="center">
+  <img src="art/paste.webp" width="100%" alt="Close-up of the button Paste, a swelling of black liquid metal in the pool, with the thread of light reflected below it.">
+</p>
+
+<br>
+
+<p align="center">
+  Drop does not get around copy protection, sign-ins or bot checks.<br>
+  Use it only for videos you may save.
+</p>
+
+<p align="center">
+  <sub><a href="docs/HOW-IT-WORKS.md">How it works</a> &nbsp;·&nbsp; <a href="THIRD-PARTY.md">Other people's work in here</a></sub>
+</p>
