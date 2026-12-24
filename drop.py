@@ -469,6 +469,20 @@ class Photos:
             self.objc.objc_autoreleasePoolPop(pool)
 
 
+def first_picture(path):
+    """Some sites send no preview (Reddit): take one from the video itself."""
+    if window.server and not window.state["poster"]:
+        target = path + ".jpg"
+        for at in ("1", "0"):  # a clip can be shorter than a second
+            run(["ffmpeg", "-y", "-v", "error", "-ss", at, "-i", path, "-frames:v", "1",
+                 "-vf", "scale='min(1080,iw)':-2", "-pix_fmt", "yuvj420p", target])
+            if os.path.exists(target) and os.path.getsize(target):
+                with open(target, "rb") as picture:
+                    window.files["/poster.jpg"] = picture.read()
+                window.tell(poster=True)
+                return
+
+
 def safe_name(title):
     plain = re.sub(r"\s+", " ", re.sub(r"[^\w\s.,'()-]+", " ", title))
     return (plain.strip()[:80].strip(" .") or "Video") + ".mp4"
@@ -511,6 +525,7 @@ def main(argv):
         say("Catching it")
         window.tell("catch", 0.04)
         path, title = download(link, folder)
+        first_picture(path)
         path, seen = fit(path)
         size = "%dp" % min(seen["width"], seen["height"])
         window.tell("save", 0.96, title=title, size=size)
