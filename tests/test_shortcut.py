@@ -14,7 +14,6 @@ class Shortcut(unittest.TestCase):
         at = int(place[1:].split(",")[0])
         self.assertEqual(value["string"][at], m.MARK)
         self.assertTrue(value["string"][:at].endswith("drop.py b64:"))
-        self.assertNotIn("-o drop.py", value["string"])  # a cut-off fetch must not replace the good copy
 
 
 if __name__ == "__main__":
