@@ -241,7 +241,6 @@ def ydl_options(folder, hook, tiktok=False):
         "allow_multiple_video_streams": tiktok,
         # 1080p on the short side first, then what Photos plays without a conversion.
         "format_sort": ["res:1080", "vcodec:h264", "acodec:aac", "proto:https"],
-        "merge_output_format": "mp4",
         "outtmpl": os.path.join(folder, "video.%(ext)s"),
         "noplaylist": True, "playlist_items": "1", "quiet": True, "no_warnings": True, "noprogress": True,
         "retries": 5, "fragment_retries": 5, "concurrent_fragment_downloads": 4,
@@ -302,7 +301,7 @@ def download(link, folder):
     title, host = None, urllib.parse.urlsplit(link).hostname or ""
     if is_reddit(link):
         link, title = reddit_stream(link)
-    shown, parts = [-10], []
+    shown, parts, files = [-10], [], []
 
     def hook(state):
         total = state.get("total_bytes") or state.get("total_bytes_estimate")
@@ -322,17 +321,25 @@ def download(link, folder):
 
     try:
         with yt_dlp.YoutubeDL(ydl_options(folder, hook, host.endswith("tiktok.com"))) as ydl:
-            info = ydl.extract_info(link, download=True)
-    except yt_dlp.utils.DownloadError as error:
+            info = ydl.extract_info(link, download=False)
+            if info and info.get("entries") is not None:
+                info = next((entry for entry in info["entries"] if entry), None)
+            if not info:
+                raise Stop("No video came back from that page.")
+            no_live(info)
+            # Picture and sound stay two files here and fit() joins them: yt-dlp's own joining
+            # failed on the phone and kept the reason to itself.
+            for at, part in enumerate(info.get("requested_formats") or [info]):
+                whole = {**info, **part}
+                whole.pop("requested_formats", None)
+                files.append(os.path.join(folder, "video%d.%s" % (at, whole.get("ext") or "mp4")))
+                if not ydl.dl(files[-1], whole)[0] or not os.path.exists(files[-1]):
+                    raise Stop("The video stopped coming halfway. Try again.")
+    except (yt_dlp.utils.YoutubeDLError, OSError) as error:
         if os.path.exists(STAMP):  # the site may have changed: the next try starts with new tools
             os.remove(STAMP)
         raise Stop(explain(str(error))) from error
-    if info and info.get("entries"):
-        info = next((entry for entry in info["entries"] if entry), None)
-    files = [os.path.join(folder, name) for name in os.listdir(folder) if not name.endswith((".part", ".ytdl"))]
-    if not info or not files:
-        raise Stop("No video came back from that page.")
-    return max(files, key=os.path.getsize), title or info.get("title") or "Video"
+    return files, title or info.get("title") or "Video"
 
 
 def explain(error):
@@ -355,7 +362,7 @@ def run(command):
     return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
 
 
-def look(path):
+def look(path, need="video"):
     code, out, _ = run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", path])
     try:
         data = json.loads(out)
@@ -372,8 +379,8 @@ def look(path):
             if kind == "video":
                 seen.update(tag=stream.get("codec_tag_string") or "", width=stream.get("width") or 0,
                             height=stream.get("height") or 0, pixels=stream.get("pix_fmt") or "")
-    if code or not seen["video"]:
-        raise Stop("The file that came back holds no picture.")
+    if code or not seen[need]:
+        raise Stop("The file that came back holds no %s." % ("sound" if need == "audio" else "picture"))
     return seen
 
 
@@ -396,24 +403,37 @@ def plan(seen, encoders):
     return copies + [args for name, args in attempts if name in encoders]
 
 
-def fit(path):
+def fit(path, sound=None):
     seen = look(path)
+    if sound:
+        heard = look(sound, "audio")
+        seen.update(audio=heard["audio"], pictures=2, seconds=max(seen["seconds"], heard["seconds"]))  # two files are never fit as they are
     encoders = set(re.findall(r"\b(?:hevc_videotoolbox|h264_videotoolbox|libx264)\b", run(["ffmpeg", "-hide_banner", "-encoders"])[1]))
     attempts = plan(seen, encoders)
     if attempts is None:
         return path, seen
     say("Making it fit for Photos")
     window.tell("fit", 0.9)
-    target = os.path.splitext(path)[0] + "_photos.mp4"
+    target, trouble = os.path.splitext(path)[0] + "_photos.mp4", ""
+    source = ["-i", path] + (["-i", sound, "-map", "0:v:0", "-map", "1:a:0"] if sound else ["-map", "0:v:0", "-map", "0:a:0?"])
     for args in attempts:
-        code, _, _ = run(["ffmpeg", "-y", "-v", "error", "-i", path, "-map", "0:v:0", "-map", "0:a:0?"]
-                         + args + ["-movflags", "+faststart", target])
+        code, _, words = run(["ffmpeg", "-y", "-v", "error"] + source + args + [target])
         if code == 0 and os.path.exists(target) and os.path.getsize(target) > 10_000:
             made = look(target)
             whole = not seen["seconds"] or abs(made["seconds"] - seen["seconds"]) < 1.5  # some files do not say how long they are
             if whole and bool(made["audio"]) == bool(seen["audio"]):
                 return target, made
-    raise Stop("This phone could not turn the video into one Photos can play.")
+            words = "it came out as %.0f of %.0f s, sound: %s" % (made["seconds"], seen["seconds"], made["audio"])
+        lines = [line for line in words.strip().splitlines() if line.strip()] or ["code %s" % code]
+        trouble = lines[0]
+        say("%s: %s" % (args[1], "\n  ".join(lines[:4])))
+        if os.path.exists(target):
+            os.remove(target)
+    free = shutil.disk_usage(os.path.dirname(path)).free / 1e6
+    say("%d MB free" % free)
+    if free < 300:
+        raise Stop("The phone is nearly full: %d MB left. Make some room, then try again." % free)
+    raise Stop("Photos could not be given this video. " + trouble[-160:])
 
 
 # ---------------------------------------------------------------- Photos
@@ -565,9 +585,9 @@ def main(argv):
         fresh_tools()
         say("Catching it")
         window.tell("catch", 0.04)
-        path, title = download(link, folder)
-        first_picture(path)
-        path, seen = fit(path)
+        files, title = download(link, folder)
+        first_picture(files[0])
+        path, seen = fit(*files[:2])
         size = "%dp" % min(seen["width"], seen["height"])
         window.tell("save", 0.96, title=title, size=size)
         where = keep(path, title)
