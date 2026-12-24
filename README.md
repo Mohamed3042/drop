@@ -16,6 +16,17 @@
 <br>
 
 <p align="center">
+  <img src="art/journey.webp" width="480" alt="The whole way on a phone, moving, in four steps. Share: a film plays in a video app and a touch presses Share. Drop: the share menu slides up and Drop is chosen. 1080p: the real page of Drop catches the video, a drop of light falls and the film rises out of liquid metal while the words Getting ready, 1080p and In your Photos appear. Photos: the video lands in the photo grid and opens. The app, the share menu and the photo grid are drawn for this picture.">
+</p>
+
+<p align="center">
+  <b>Share. Drop. It is in your Photos.</b><br>
+  No settings: it takes the best quality by itself, usually 1080p.
+</p>
+
+<br>
+
+<p align="center">
   <img src="art/fall.webp" width="100%" alt="Close-up: the white drop of light a moment before it touches the black pool. The surface rises to meet it and rings run outwards.">
 </p>
 
@@ -39,12 +50,6 @@
 
 <p align="center">
   <img src="art/slab.webp" width="100%" alt="A film of a flooded amber corridor stands above the black pool, four drips under it, its golden mirror image in the water.">
-</p>
-
-<br>
-
-<p align="center">
-  <img src="art/phone.webp" width="420" alt="The phone view, moving: northern lights rise out of the pool while the video is caught, metal runs off the picture, and the words In your Photos appear.">
 </p>
 
 <br>
