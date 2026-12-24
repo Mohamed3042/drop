@@ -139,6 +139,40 @@ class Runs(unittest.TestCase):
                 ydl.process_ie_result({"id": "1", "title": "t", "extractor": "x", "url": "https://a.test/v.mp4", "ext": "mp4", **live})
             self.assertIn("live", str(stop.exception))
 
+    def tool(self, digest=None):
+        import hashlib, io, json, zipfile
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w") as wheel:
+            wheel.writestr("yt_dlp_fake/__init__.py", "here = True")
+        data = packed.getvalue()
+        about = {"info": {"version": "2"}, "urls": [
+            {"filename": "yt_dlp-2.tar.gz", "url": "no", "digests": {"sha256": ""}},
+            {"filename": "yt_dlp-2-py3-none-any.whl", "url": "https://x.test/w", "digests": {"sha256": digest or hashlib.sha256(data).hexdigest()}}]}
+        return data, lambda link: (link, json.dumps(about))
+
+    def test_the_tool_is_fetched_checked_and_found(self):
+        import io, os, tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tools, mock.patch.object(drop, "TOOLS", tools), mock.patch.object(sys, "path", list(sys.path)):
+            os.makedirs(os.path.join(tools, "1", "old"))
+            data, about = self.tool()
+            with mock.patch.object(drop, "fetch", about), mock.patch.object(drop.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(data)):
+                drop.newest_tool()
+            self.assertEqual(os.listdir(tools), ["2"])
+            drop.use_tool()
+            import yt_dlp_fake
+            self.assertTrue(yt_dlp_fake.here)
+
+    def test_a_damaged_tool_is_refused_and_the_old_one_stays(self):
+        import io, os, tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tools, mock.patch.object(drop, "TOOLS", tools):
+            os.makedirs(os.path.join(tools, "1"))
+            data, about = self.tool(digest="0" * 64)
+            with mock.patch.object(drop, "fetch", about), mock.patch.object(drop.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(data)):
+                self.assertRaises(ValueError, drop.newest_tool)
+            self.assertEqual(os.listdir(tools), ["1"])
+
     def test_two_runs_never_share_a_folder_and_old_ones_go(self):
         import os, tempfile, time
         from unittest import mock

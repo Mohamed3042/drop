@@ -12,11 +12,14 @@ step can be tested anywhere (DROP_WINDOW=1 opens the window there too).
 The bridge to Photos follows UMDL (MIT, github.com/TheKfcBandit/UMDL).
 """
 import base64
+import hashlib
 import html
 import importlib
+import io
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -26,12 +29,13 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.expanduser("~")
 IOS = sys.platform == "ios" or "/Containers/Data/Application/" in HOME or HOME.startswith("/var/mobile")
 WORK = os.path.join(HOME, "Documents", "drop") if IOS else os.path.abspath("saved")
-STAMP = os.path.join(WORK, "tools.stamp")
+STAMP, TOOLS = os.path.join(WORK, "tools.stamp"), os.path.join(WORK, "tools")
 SAFARI = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 "
           "(KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1")
 PHOTOS_PIXELS = {"h264": ("yuv420p", "yuvj420p"), "hevc": ("yuv420p", "yuvj420p", "yuv420p10le")}
@@ -245,17 +249,52 @@ def ydl_options(folder, hook, tiktok=False):
     }
 
 
+def newest_tool():
+    """yt-dlp straight from its publisher, checked against the published checksum. a-Shell's
+    pip can put it where a Python that is already running does not look."""
+    about = json.loads(fetch("https://pypi.org/pypi/yt-dlp/json")[1])
+    version = about["info"]["version"]
+    home = os.path.join(TOOLS, version)
+    if not os.path.isdir(home):
+        wheel = next(file for file in about["urls"] if file["filename"].endswith("-py3-none-any.whl"))
+        with urllib.request.urlopen(wheel["url"], timeout=60) as answer:
+            data = answer.read()
+        if hashlib.sha256(data).hexdigest() != wheel["digests"]["sha256"]:
+            raise ValueError("it arrived damaged")
+        shutil.rmtree(home + ".new", ignore_errors=True)
+        with zipfile.ZipFile(io.BytesIO(data)) as packed:
+            packed.extractall(home + ".new")
+        os.replace(home + ".new", home)
+    for name in os.listdir(TOOLS):
+        if name != version:
+            shutil.rmtree(os.path.join(TOOLS, name), ignore_errors=True)
+
+
 def fresh_tools():
     """Sites change every few weeks, so yt-dlp is renewed when it is three days old."""
-    if IOS and not (os.path.exists(STAMP) and time.time() - os.path.getmtime(STAMP) < 3 * 86400):
+    if not IOS:
+        return
+    trouble = ""
+    if not (os.path.exists(STAMP) and time.time() - os.path.getmtime(STAMP) < 3 * 86400):
         say("Getting the newest tools")
-        subprocess.run(["pip", "install", "-q", "--disable-pip-version-check", "--upgrade", "yt-dlp"])
-        importlib.invalidate_caches()  # Python remembers that it was not there a moment ago
         try:
-            import yt_dlp  # noqa: F401
-        except ImportError as error:
-            raise Stop("The download tool could not be installed. Is the phone online?") from error
-        open(STAMP, "w").close()
+            newest_tool()
+            open(STAMP, "w").close()
+        except Exception as error:  # the copy from last time may still do
+            trouble = "%s: %s" % (type(error).__name__, error)
+            say(trouble)
+    use_tool()
+    try:
+        import yt_dlp  # noqa: F401
+    except ImportError as error:
+        raise Stop("The download tool did not arrive. " + (trouble or str(error))[:160]) from error
+
+
+def use_tool():
+    for name in sorted(os.listdir(TOOLS) if os.path.isdir(TOOLS) else []):
+        if not name.endswith(".new"):
+            sys.path.insert(0, os.path.join(TOOLS, name))
+    importlib.invalidate_caches()
 
 
 def download(link, folder):
@@ -310,6 +349,8 @@ def explain(error):
 # ---------------------------------------------------------------- what Photos can play
 
 def run(command):
+    if IOS:  # a-Shell starts a program from one line of text, not from a list
+        command = shlex.join(command)
     done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
 
@@ -475,7 +516,7 @@ def first_picture(path):
         target = path + ".jpg"
         for at in ("1", "0"):  # a clip can be shorter than a second
             run(["ffmpeg", "-y", "-v", "error", "-ss", at, "-i", path, "-frames:v", "1",
-                 "-vf", "scale='min(1080,iw)':-2", "-pix_fmt", "yuvj420p", target])
+                 "-vf", "scale=720:-2", "-pix_fmt", "yuvj420p", target])
             if os.path.exists(target) and os.path.getsize(target):
                 with open(target, "rb") as picture:
                     window.files["/poster.jpg"] = picture.read()
