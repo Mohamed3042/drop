@@ -173,7 +173,7 @@ def find_link(text):
             text = ""
     found = re.search(r"https?://[^\s<>\"']+", text or "", re.I)
     if not found:
-        raise Stop("There is no link in that.")
+        raise Stop("No link came with that. Share a video to Drop, or copy its link first.")
     link = found[0].rstrip(").,;!?]")
     try:
         host = (urllib.parse.urlsplit(link).hostname or "").rstrip(".")
