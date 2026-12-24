@@ -26,4 +26,4 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ## Unbounded (the typeface in index.html, a few letters of it)
-Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded), SIL Open Font License 1.1, full text in [OFL.txt](OFL.txt)
+Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded), SIL Open Font License 1.1, full text in [licenses/Unbounded-font.txt](licenses/Unbounded-font.txt)
