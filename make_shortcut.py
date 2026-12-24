@@ -28,9 +28,9 @@ def workflow(page=PAGE):
     command = "\n".join([
         "mkdir -p ~/Documents/drop",
         "cd ~/Documents/drop",
-        # A failed fetch leaves the copy from last time, so it still works without this site.
-        "curl -fsSL --max-time 20 %sdrop.py -o drop.py" % page,
-        "curl -fsSL --max-time 20 %sindex.html -o index.html" % page,
+        # Only a complete fetch replaces the copy from last time, so it still works without this site.
+        "dash -c 'curl -fsSL --max-time 30 %sdrop.py -o drop.new && mv -f drop.new drop.py'" % page,
+        "dash -c 'curl -fsSL --max-time 30 %sindex.html -o index.new && mv -f index.new index.html'" % page,
         "python3 drop.py b64:{link}",
     ])
     actions = [

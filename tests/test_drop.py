@@ -16,9 +16,13 @@ class Links(unittest.TestCase):
             drop.find_link("b64:%%%")
 
     def test_refuses_what_is_not_public(self):
-        for bad in ("hello", "", "http://192.168.1.1/x", "http://localhost/x", "https://nas.local/v", "file:///etc/passwd"):
+        for bad in ("hello", "", "http://192.168.1.1/x", "http://localhost/x", "https://nas.local/v", "file:///etc/passwd",
+                    "http://localhost./x", "http://0x7f.1/x", "http://127.1/x", "http://[::ffff:192.168.1.1]/x", "http://[::1/x"):
             with self.assertRaises(drop.Stop):
                 drop.find_link(bad)
+
+    def test_link_in_capitals(self):
+        self.assertEqual(drop.find_link("HTTPS://X.com/a/status/1"), "HTTPS://X.com/a/status/1")
 
     def test_reddit_hosts(self):
         self.assertTrue(drop.is_reddit("https://www.reddit.com/r/a/comments/b/c"))
@@ -48,7 +52,7 @@ class Reddit(unittest.TestCase):
 
 class Fit(unittest.TestCase):
     def seen(self, **more):
-        return {"video": "h264", "audio": "aac", "tag": "avc1", "pictures": 1, "width": 1920, "height": 1080, "pixels": "yuv420p", "seconds": 5, **more}
+        return {"video": "h264", "audio": "aac", "tag": "avc1", "pictures": 1, "width": 1920, "height": 1080, "pixels": "yuv420p", "box": "mov,mp4,m4a,3gp,3g2,mj2", "seconds": 5, **more}
 
     def test_leaves_a_good_file_alone(self):
         self.assertIsNone(drop.plan(self.seen(), {"libx264"}))
@@ -59,6 +63,16 @@ class Fit(unittest.TestCase):
 
     def test_second_picture_is_dropped_without_a_conversion(self):
         self.assertEqual(drop.plan(self.seen(pictures=2), set())[0], ["-c:v", "copy", "-c:a", "copy"])
+
+    def test_wrong_box_is_repacked_and_converted_only_if_that_fails(self):
+        for box in ("matroska,webm", "mpegts", "flv"):
+            attempts = drop.plan(self.seen(box=box), {"libx264"})
+            self.assertEqual([a[1] for a in attempts], ["copy", "libx264"], box)
+
+    def test_pictures_photos_cannot_play_are_converted(self):
+        for video, pixels in (("h264", "yuv420p10le"), ("h264", "yuv422p"), ("hevc", "yuv444p")):
+            self.assertEqual(drop.plan(self.seen(video=video, tag="hvc1", pixels=pixels), {"libx264"})[0][1], "libx264")
+        self.assertIsNone(drop.plan(self.seen(video="hevc", tag="hvc1", pixels="yuv420p10le"), set()))
 
     def test_vp9_and_opus_are_converted_with_the_phones_chip_first(self):
         attempts = drop.plan(self.seen(video="vp9", audio="opus"), {"hevc_videotoolbox", "h264_videotoolbox", "libx264"})
@@ -112,6 +126,29 @@ class TheWindow(unittest.TestCase):
     def test_bye_ends_it(self):
         self.assertEqual(self.ask("/bye", "POST")[0], 204)
         self.assertTrue(self.window.seen.wait(1))
+
+
+class Runs(unittest.TestCase):
+    def test_a_live_broadcast_is_refused(self):
+        try:
+            import yt_dlp
+        except ImportError:
+            self.skipTest("yt-dlp is not here")
+        for live in ({"is_live": True}, {"live_status": "is_live"}):
+            with yt_dlp.YoutubeDL(drop.ydl_options(".", lambda state: None)) as ydl, self.assertRaises(drop.Stop) as stop:
+                ydl.process_ie_result({"id": "1", "title": "t", "extractor": "x", "url": "https://a.test/v.mp4", "ext": "mp4", **live})
+            self.assertIn("live", str(stop.exception))
+
+    def test_two_runs_never_share_a_folder_and_old_ones_go(self):
+        import os, tempfile, time
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as work, mock.patch.object(drop, "WORK", work):
+            first, second = drop.own_folder(), drop.own_folder()
+            self.assertNotEqual(first, second)
+            os.utime(first, (time.time() - 4 * 3600,) * 2)
+            drop.own_folder()
+            self.assertFalse(os.path.exists(first))
+            self.assertTrue(os.path.exists(second))
 
 
 class Words(unittest.TestCase):

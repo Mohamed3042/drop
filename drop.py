@@ -13,12 +13,15 @@ The bridge to Photos follows UMDL (MIT, github.com/TheKfcBandit/UMDL).
 """
 import base64
 import html
+import importlib
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -31,7 +34,8 @@ WORK = os.path.join(HOME, "Documents", "drop") if IOS else os.path.abspath("save
 STAMP = os.path.join(WORK, "tools.stamp")
 SAFARI = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 "
           "(KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1")
-PHOTOS_VIDEO, PHOTOS_AUDIO = {"h264", "hevc"}, {None, "aac", "alac", "ac3", "eac3"}
+PHOTOS_PIXELS = {"h264": ("yuv420p", "yuvj420p"), "hevc": ("yuv420p", "yuvj420p", "yuv420p10le")}
+PHOTOS_AUDIO = {None, "aac", "alac", "ac3", "eac3"}
 
 
 class Stop(Exception):
@@ -167,14 +171,26 @@ def find_link(text):
             text = base64.b64decode(re.sub(r"\s", "", text[4:])).decode("utf-8", "replace")
         except ValueError:
             text = ""
-    found = re.search(r"https?://[^\s<>\"']+", text or "")
+    found = re.search(r"https?://[^\s<>\"']+", text or "", re.I)
     if not found:
         raise Stop("There is no link in that.")
     link = found[0].rstrip(").,;!?]")
-    host = urllib.parse.urlsplit(link).hostname or ""
-    if "." not in host or re.fullmatch(r"[\d.]+", host) or host.endswith((".local", ".internal", ".localhost")):
+    try:
+        host = (urllib.parse.urlsplit(link).hostname or "").rstrip(".")
+    except ValueError:
+        host = ""
+    if "." not in host or ":" in host or is_number(host) or host.endswith((".local", ".internal", ".localhost")):
         raise Stop("That is not a public web address.")
     return link
+
+
+def is_number(host):
+    """127.0.0.1, and its other spellings such as 0x7f.1"""
+    try:
+        socket.inet_aton(host)
+        return True
+    except OSError:
+        return False
 
 
 def is_reddit(link):
@@ -207,6 +223,12 @@ def reddit_stream(link, get=fetch):
 
 # ---------------------------------------------------------------- download
 
+def no_live(info, *, incomplete=False):
+    """A broadcast has no end: it would run until the phone is full."""
+    if info.get("is_live") or info.get("live_status") == "is_live":
+        raise Stop("That is still live. Try again when it is over.")
+
+
 def ydl_options(folder, hook, tiktok=False):
     return {
         # TikTok's sharpest file can come without sound, and its separate sound is only the
@@ -219,7 +241,7 @@ def ydl_options(folder, hook, tiktok=False):
         "outtmpl": os.path.join(folder, "video.%(ext)s"),
         "noplaylist": True, "playlist_items": "1", "quiet": True, "no_warnings": True, "noprogress": True,
         "retries": 5, "fragment_retries": 5, "concurrent_fragment_downloads": 4,
-        "progress_hooks": [hook], "updatetime": False, "cachedir": False,
+        "match_filter": no_live, "progress_hooks": [hook], "updatetime": False, "cachedir": False,
     }
 
 
@@ -228,6 +250,7 @@ def fresh_tools():
     if IOS and not (os.path.exists(STAMP) and time.time() - os.path.getmtime(STAMP) < 3 * 86400):
         say("Getting the newest tools")
         subprocess.run(["pip", "install", "-q", "--disable-pip-version-check", "--upgrade", "yt-dlp"])
+        importlib.invalidate_caches()  # Python remembers that it was not there a moment ago
         try:
             import yt_dlp  # noqa: F401
         except ImportError as error:
@@ -298,6 +321,7 @@ def look(path):
     except ValueError:
         data = {}
     seen = {"video": None, "audio": None, "tag": "", "pictures": 0, "width": 0, "height": 0, "pixels": "",
+            "box": (data.get("format") or {}).get("format_name") or "",
             "seconds": float((data.get("format") or {}).get("duration") or 0)}
     for stream in data.get("streams") or []:
         kind = stream.get("codec_type")
@@ -316,18 +340,19 @@ def plan(seen, encoders):
     """ffmpeg's settings to make the file fit for Photos: None when it already is,
     else a list of attempts, best first."""
     audio = ["-c:a", "copy"] if seen["audio"] in PHOTOS_AUDIO else ["-c:a", "aac", "-b:a", "256k"]
-    if seen["video"] in PHOTOS_VIDEO and "444" not in seen["pixels"]:
+    copies = []
+    if seen["pixels"] in PHOTOS_PIXELS.get(seen["video"], ()):
         tag_wrong = seen["video"] == "hevc" and seen["tag"] != "hvc1"
-        if audio[1] == "copy" and not tag_wrong and seen["pictures"] < 2:
+        if audio[1] == "copy" and not tag_wrong and seen["pictures"] < 2 and "mp4" in seen["box"].split(","):
             return None
-        return [["-c:v", "copy"] + (["-tag:v", "hvc1"] if seen["video"] == "hevc" else []) + audio]
+        copies = [["-c:v", "copy"] + (["-tag:v", "hvc1"] if seen["video"] == "hevc" else []) + audio]
     rate = str(max(4, round(seen["width"] * seen["height"] * 5 / 1e6))) + "M"  # about 10 Mbit/s at 1080p
     attempts = [(name, ["-c:v", name] + rest + ["-pix_fmt", "yuv420p"] + audio) for name, rest in (
         ("hevc_videotoolbox", ["-b:v", rate, "-tag:v", "hvc1"]),
         ("h264_videotoolbox", ["-b:v", rate]),
         ("libx264", ["-crf", "18", "-preset", "veryfast"]),
     )]
-    return [args for name, args in attempts if name in encoders]
+    return copies + [args for name, args in attempts if name in encoders]
 
 
 def fit(path):
@@ -344,7 +369,8 @@ def fit(path):
                          + args + ["-movflags", "+faststart", target])
         if code == 0 and os.path.exists(target) and os.path.getsize(target) > 10_000:
             made = look(target)
-            if abs(made["seconds"] - seen["seconds"]) < 1.5 and bool(made["audio"]) == bool(seen["audio"]):
+            whole = not seen["seconds"] or abs(made["seconds"] - seen["seconds"]) < 1.5  # some files do not say how long they are
+            if whole and bool(made["audio"]) == bool(seen["audio"]):
                 return target, made
     raise Stop("This phone could not turn the video into one Photos can play.")
 
@@ -459,14 +485,23 @@ def keep(path, title):
 
 # ---------------------------------------------------------------- one run
 
+def own_folder():
+    """Each run has its own, so a second one cannot take away the first one's video.
+    What a stopped run left behind goes after three hours."""
+    os.makedirs(WORK, exist_ok=True)
+    for name in os.listdir(WORK):
+        old = os.path.join(WORK, name)
+        if name.startswith("run-") and time.time() - os.path.getmtime(old) > 3 * 3600:
+            shutil.rmtree(old, ignore_errors=True)
+    return tempfile.mkdtemp(prefix="run-", dir=WORK)
+
+
 def main(argv):
     started = time.time()
-    folder = os.path.join(WORK, "now")
-    good = False
+    folder, good = None, False
     try:
         link = find_link(argv[1] if len(argv) > 1 else "")
-        shutil.rmtree(folder, ignore_errors=True)
-        os.makedirs(folder)
+        folder = own_folder()
         if IOS or os.environ.get("DROP_WINDOW"):
             try:
                 window.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"))
@@ -494,7 +529,8 @@ def main(argv):
         window.tell("fail", why="Something broke. Try the link again.")
         window.close(8)
     finally:
-        shutil.rmtree(folder, ignore_errors=True)
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
     return 0 if good else 1
 
 
