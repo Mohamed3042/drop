@@ -332,7 +332,8 @@ def download(link, folder):
             for at, part in enumerate(info.get("requested_formats") or [info]):
                 whole = {**info, **part}
                 whole.pop("requested_formats", None)
-                files.append(os.path.join(folder, "video%d.%s" % (at, whole.get("ext") or "mp4")))
+                kind = re.match(r"\w{0,20}", whole.get("ext") or "")[0]  # the site's own word: as a path it leads out of the folder
+                files.append(os.path.join(folder, "video%d.%s" % (at, kind or "mp4")))
                 if not ydl.dl(files[-1], whole)[0] or not os.path.exists(files[-1]):
                     raise Stop("The video stopped coming halfway. Try again.")
     except (yt_dlp.utils.YoutubeDLError, OSError) as error:

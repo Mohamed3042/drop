@@ -129,6 +129,42 @@ class TheWindow(unittest.TestCase):
 
 
 class Runs(unittest.TestCase):
+    def film(self, answers):
+        """The real yt-dlp against a small server of this PC. answers: address -> (code, kind, bytes), without a length."""
+        import http.server, tempfile, threading
+        from unittest import mock
+        try:
+            import yt_dlp  # noqa: F401
+        except ImportError:
+            self.skipTest("yt-dlp is not here")
+
+        class Site(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                code, kind, body = answers.get(self.path, (404, "text/plain", b""))
+                self.send_response(code)
+                self.send_header("Content-Type", kind)
+                self.end_headers()
+                self.wfile.write(body)
+            do_HEAD = do_GET
+        site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+        threading.Thread(target=site.serve_forever, daemon=True).start()
+        self.addCleanup(site.server_close)
+        self.addCleanup(site.shutdown)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        with mock.patch.object(drop, "say", lambda text: None):
+            return drop.download("http://127.0.0.1:%d/%s" % (site.server_address[1], next(iter(answers))[1:]), folder.name)
+
+    LIST = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n" + "".join("#EXTINF:4,\n%d.ts\n" % n for n in range(4)) + "#EXT-X-ENDLIST\n"
+
+    def test_the_site_does_not_choose_where_its_file_goes(self):
+        for kind, name in (("video/x\\..\\planted.py", "video0.x"), ("video/\\..\\planted.py", "video0.mp4"), ("video/x-new", "video0.x"), ("video/webm", "video0.webm")):
+            files, _ = self.film({"/film": (200, kind, b"film" * 50)})
+            self.assertEqual(Path(files[0]).name, name)
+
     def test_a_live_broadcast_is_refused(self):
         try:
             import yt_dlp
