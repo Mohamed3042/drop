@@ -1,8 +1,8 @@
 <p align="center">
   <a href="https://mohamed3042.github.io/drop/">
     <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/front/title-still.webp">
-      <img src="docs/front/title.webp" width="100%" alt="Drop: one glowing drop falls into black metal, a crown splashes up, and freezes into the four letters of the name">
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Mohamed3042/drop/main/docs/front/title-still.webp">
+      <img src="https://raw.githubusercontent.com/Mohamed3042/drop/main/docs/front/title.webp" width="100%" alt="Drop: one glowing drop falls into black metal, a crown splashes up, and freezes into the four letters of the name">
     </picture>
   </a>
 </p>
@@ -44,8 +44,8 @@ Share. Drop. It is in your Photos. It takes the best quality by itself, usually 
 <h2><img src="docs/front/h-inside.webp" width="156" alt="Inside"></h2>
 
 <picture>
-  <source media="(max-width: 767px)" srcset="docs/front/inside-phone.jpg">
-  <img src="docs/front/inside.jpg" width="100%" alt="How it works: you share a link; the phone itself fetches the best picture; it lies in your Photos. No account and no advertising. Locked videos stay locked">
+  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/Mohamed3042/drop/main/docs/front/inside-phone.jpg">
+  <img src="https://raw.githubusercontent.com/Mohamed3042/drop/main/docs/front/inside.jpg" width="100%" alt="How it works: you share a link; the phone itself fetches the best picture; it lies in your Photos. No account and no advertising. Locked videos stay locked">
 </picture>
 
 Drop does not get around copy protection, sign-ins or bot checks. Use it only for videos you may save.
